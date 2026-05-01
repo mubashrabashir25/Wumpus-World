@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wumpus World Agent</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #080c10;
+  --surface: #0d1117;
+  --surface2: #161b22;
+  --border: #21262d;
+  --accent: #00ff88;
+  --accent2: #00ccff;
+  --danger: #ff3b3b;
+  --warning: #ffaa00;
+  --gold: #ffd700;
+  --text: #e6edf3;
+  --text-muted: #7d8590;
+  --cell-size: 72px;
+  --font-mono: 'Share Tech Mono', monospace;
+  --font-display: 'Orbitron', sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--font-mono);
+ background: linear-gradient(135deg, #1a002b, #3b0066, #6a0dad);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background:
+    repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(0,255,136,0.03) 40px),
+    repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(0,255,136,0.03) 40px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.container {
+  position: relative;
+  z-index: 1;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem;
+}
+
+/* HEADER */
+header {
+  text-align: center;
+  margin-bottom: 2rem;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: clamp(1.4rem, 4vw, 2.2rem);
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  text-shadow: 0 0 20px rgba(0,255,136,0.4);
+  text-transform: uppercase;
+}
+
+.subtitle {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  margin-top: 6px;
+}
+
+/* ALERT BANNER */
+#alert-banner {
+  display: none;
+  padding: 10px 18px;
+  border-radius: 4px;
+  font-size: 0.78rem;
+  letter-spacing: 0.05em;
+  margin-bottom: 1rem;
+  border-left: 3px solid;
+  animation: slideIn 0.2s ease;
+}
+#alert-banner.show { display: block; }
+#alert-banner.warning { background: rgba(255,170,0,0.1); border-color: var(--warning); color: var(--warning); }
+#alert-banner.danger  { background: rgba(255,59,59,0.1);  border-color: var(--danger);  color: var(--danger); }
+#alert-banner.success { background: rgba(0,255,136,0.1);  border-color: var(--accent);  color: var(--accent); }
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* PANELS */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.panel-title {
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  letter-spacing: 0.2em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  margin-bottom: 1rem;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* CONTROLS */
+.controls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.ctrl-group { display: flex; flex-direction: column; gap: 6px; }
+.ctrl-label { font-size: 0.68rem; color: var(--text-muted); letter-spacing: 0.1em; text-transform: uppercase; }
+
+.ctrl-row { display: flex; align-items: center; gap: 8px; }
+
+input[type=number] {
+  width: 64px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 6px 10px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+}
+input[type=number]:focus { outline: none; border-color: var(--accent); }
+
+select {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 6px 10px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+select:focus { outline: none; border-color: var(--accent); }
+
+input[type=range] {
+  -webkit-appearance: none;
+  width: 100%;
+  height: 3px;
+  background: var(--border);
+  border-radius: 2px;
+  outline: none;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+}
+.range-val { font-size: 0.75rem; color: var(--accent); min-width: 44px; text-align: right; }
+
+/* BUTTONS */
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+button {
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 8px 18px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+button:hover { border-color: var(--accent); color: var(--accent); background: rgba(0,255,136,0.05); }
+button:active { transform: scale(0.97); }
+button:disabled { opacity: 0.3; cursor: not-allowed; }
+button:disabled:hover { border-color: var(--border); color: var(--text-muted); background: transparent; }
+
+button.primary {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(0,255,136,0.08);
+}
+button.primary:hover { background: rgba(0,255,136,0.16); }
+
+button.active-auto {
+  border-color: var(--warning);
+  color: var(--warning);
+  background: rgba(255,170,0,0.08);
+}
+button.active-auto:hover { background: rgba(255,170,0,0.16); }
+
+/* STATS */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.stat-card {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 10px 12px;
+  text-align: center;
+}
+.stat-label { font-size: 0.58rem; color: var(--text-muted); letter-spacing: 0.15em; text-transform: uppercase; }
+.stat-val { font-family: var(--font-display); font-size: 1.3rem; font-weight: 700; color: var(--text); margin-top: 4px; }
+.stat-val.green { color: var(--accent); }
+.stat-val.blue  { color: var(--accent2); }
+.stat-val.amber { color: var(--warning); }
+
+/* GRID */
+#grid-wrap { overflow: auto; }
+
+.grid {
+  display: grid;
+  gap: 3px;
+  margin: 0 auto;
+  width: fit-content;
+}
+
+.cell {
+  width: var(--cell-size);
+  height: var(--cell-size);
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  font-size: 0.6rem;
+  color: var(--text-muted);
+  transition: background 0.2s, border-color 0.2s;
+  overflow: hidden;
+}
+
+.cell .coord {
+  position: absolute;
+  top: 4px; left: 5px;
+  font-size: 0.52rem;
+  color: rgba(125,133,144,0.5);
+  letter-spacing: 0.02em;
+}
+
+.cell .icon {
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.cell .percept-row {
+  display: flex; gap: 2px; margin-top: 3px;
+}
+.cell .badge {
+  font-size: 0.48rem;
+  padding: 1px 4px;
+  border-radius: 2px;
+  letter-spacing: 0.05em;
+  font-weight: bold;
+}
+.badge.breeze  { background: rgba(0,204,255,0.15); color: var(--accent2); }
+.badge.stench  { background: rgba(255,170,0,0.15);  color: var(--warning); }
+.badge.glitter { background: rgba(255,215,0,0.15);  color: var(--gold); }
+
+/* Cell states */
+.cell.unknown   { background: #0a0e14; border-color: #1a1f26; }
+.cell.fog       { background: #0d1117; }
+.cell.safe-cell { background: rgba(0,255,136,0.06); border-color: rgba(0,255,136,0.25); }
+.cell.visited   { background: rgba(0,255,136,0.04); border-color: rgba(0,255,136,0.15); }
+.cell.agent-cell { background: rgba(0,204,255,0.12); border-color: rgba(0,204,255,0.5); box-shadow: 0 0 12px rgba(0,204,255,0.2); }
+.cell.pit-cell  { background: rgba(255,59,59,0.12); border-color: rgba(255,59,59,0.4); }
+.cell.wumpus-cell { background: rgba(255,170,0,0.12); border-color: rgba(255,170,0,0.4); }
+.cell.gold-cell { background: rgba(255,215,0,0.12); border-color: rgba(255,215,0,0.5); box-shadow: 0 0 14px rgba(255,215,0,0.25); }
+.cell.start-cell { border-color: rgba(0,204,255,0.3); }
+
+/* pulse on agent */
+.cell.agent-cell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  box-shadow: inset 0 0 10px rgba(0,204,255,0.15);
+  animation: agentPulse 1.5s ease-in-out infinite;
+}
+@keyframes agentPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+/* LEGEND */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+.legend-item { display: flex; align-items: center; gap: 5px; }
+.legend-dot {
+  width: 12px; height: 12px;
+  border-radius: 2px;
+  border: 1px solid;
+  flex-shrink: 0;
+}
+
+/* LOG */
+#log-panel {
+  max-height: 180px;
+  overflow-y: auto;
+  font-size: 0.72rem;
+  line-height: 1.8;
+  color: var(--text-muted);
+}
+#log-panel::-webkit-scrollbar { width: 4px; }
+#log-panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+.log-entry { padding: 1px 0; border-bottom: 1px solid rgba(33,38,45,0.5); }
+.log-entry.warn    { color: var(--warning); }
+.log-entry.success { color: var(--accent);  font-weight: bold; }
+.log-entry.danger  { color: var(--danger);  font-weight: bold; }
+.log-entry.info    { color: var(--accent2); }
+.log-entry.muted   { color: var(--text-muted); }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <header>
+    <div class="title">Wumpus World</div>
+    <div class="subtitle">Knowledge-based agent simulation</div>
+  </header>
+
+  <div id="alert-banner"></div>
+
+  <!-- CONTROLS PANEL -->
+  <div class="panel">
+    <div class="panel-title">Configuration</div>
+
+    <div class="controls-grid">
+      <div class="ctrl-group">
+        <div class="ctrl-label">Grid size</div>
+        <div class="ctrl-row">
+          <input type="number" id="rows" value="4" min="2" max="8"> ×
+          <input type="number" id="cols" value="4" min="2" max="8">
+          <span style="font-size:0.7rem;color:var(--text-muted);margin-left:4px;">rows × cols</span>
+        </div>
+      </div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-label">Visibility mode</div>
+        <select id="revealMode">
+          <option value="fog">Fog of war</option>
+          <option value="reveal">Reveal all</option>
+        </select>
+      </div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-label">Auto speed</div>
+        <div class="ctrl-row">
+          <input type="range" id="speedSlider" min="100" max="1500" value="600" step="100">
+          <span class="range-val" id="speedLabel">600ms</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="primary" onclick="startGame()">New Game</button>
+      <button id="stepBtn"  onclick="step()" disabled>Step</button>
+      <button id="autoBtn"  onclick="toggleAuto()" disabled>Auto Play</button>
+    </div>
+  </div>
+
+  <!-- STATS -->
+  <div class="stats-grid" style="margin-bottom:1rem;">
+    <div class="stat-card">
+      <div class="stat-label">Steps</div>
+      <div class="stat-val blue" id="stat-steps">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Safe Known</div>
+      <div class="stat-val green" id="stat-safe">1</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Visited</div>
+      <div class="stat-val" id="stat-visited">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Status</div>
+      <div class="stat-val amber" id="stat-status" style="font-size:0.75rem;margin-top:8px;">READY</div>
+    </div>
+  </div>
+
+  <!-- GRID -->
+  <div class="panel" id="grid-wrap">
+    <div class="panel-title" style="margin-bottom:0.75rem;">World map</div>
+    <div id="grid" class="grid"></div>
+    <div class="legend" style="margin-top:1rem;">
+      <div class="legend-item"><div class="legend-dot" style="background:rgba(0,204,255,0.12);border-color:rgba(0,204,255,0.5);"></div>Agent</div>
+      <div class="legend-item"><div class="legend-dot" style="background:rgba(0,255,136,0.06);border-color:rgba(0,255,136,0.25);"></div>Safe</div>
+      <div class="legend-item"><div class="legend-dot" style="background:rgba(255,215,0,0.12);border-color:rgba(255,215,0,0.5);"></div>Gold</div>
+      <div class="legend-item"><div class="legend-dot" style="background:rgba(255,59,59,0.12);border-color:rgba(255,59,59,0.4);"></div>Pit</div>
+      <div class="legend-item"><div class="legend-dot" style="background:rgba(255,170,0,0.12);border-color:rgba(255,170,0,0.4);"></div>Wumpus</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#0a0e14;border-color:#1a1f26;"></div>Unknown</div>
+      <span style="margin-left:8px;font-size:0.65rem;">
+        <span style="color:var(--accent2);">~ breeze</span> &nbsp;
+        <span style="color:var(--warning);">! stench</span> &nbsp;
+        <span style="color:var(--gold);">* glitter</span>
+      </span>
+    </div>
+  </div>
+
+  <!-- LOG -->
+  <div class="panel">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+      <div class="panel-title" style="margin-bottom:0;border:none;padding-bottom:0;">Agent Log</div>
+      <button onclick="clearLog()" style="font-size:0.6rem;padding:4px 10px;">Clear</button>
+    </div>
+    <div id="log-panel"></div>
+  </div>
+
+</div>
+
+<script>
+//CONSTANTS
+const PIT=1, WUMPUS=2, GOLD=3;
+
+//WORLD
+class World {
+  constructor(r, c) {
+    this.r = r; this.c = c;
+    this.grid = Array.from({length: r}, () => Array(c).fill(0));
+    this.agent = [0, 0];
+    this.generate();
+  }
+
+  generate() {
+    let cells = [];
+    for (let i = 0; i < this.r; i++)
+      for (let j = 0; j < this.c; j++)
+        if (!(i === 0 && j === 0)) cells.push([i, j]);
+    cells.sort(() => Math.random() - 0.5);
+
+    let pitCount = Math.max(1, Math.floor(this.r * this.c * 0.2));
+    for (let i = 0; i < pitCount; i++) {
+      let [x, y] = cells[i];
+      this.grid[x][y] = PIT;
+    }
+    this.wumpus = cells[pitCount];
+    this.gold   = cells[pitCount + 1];
+    this.grid[this.wumpus[0]][this.wumpus[1]] = WUMPUS;
+    this.grid[this.gold[0]][this.gold[1]]     = GOLD;
+  }
+
+  percept(r, c) {
+    let breeze = false, stench = false, glitter = false;
+    for (let [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      let x = r + dx, y = c + dy;
+      if (x >= 0 && y >= 0 && x < this.r && y < this.c) {
+        if (this.grid[x][y] === PIT)    breeze = true;
+        if (this.grid[x][y] === WUMPUS) stench = true;
+      }
+    }
+    if (this.grid[r][c] === GOLD) glitter = true;
+    return { breeze, stench, glitter };
+  }
+}
+
+//AGENT
+class Agent {
+  constructor(w) {
+    this.w = w;
+    this.safe      = new Set(['0,0']);
+    this.visited   = new Set();
+    this.suspected = new Set();
+    this.percepts  = {};
+    this.wumpusLocated  = false;
+    this.wumpusSuspected = false;
+  }
+
+  key(x, y) { return x + ',' + y; }
+
+  neighbors(x, y) {
+    let res = [];
+    for (let [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      let nx = x + dx, ny = y + dy;
+      if (nx >= 0 && ny >= 0 && nx < this.w.r && ny < this.w.c)
+        res.push([nx, ny]);
+    }
+    return res;
+  }
+
+  infer(x, y) {
+    let p = this.w.percept(x, y);
+    this.percepts[this.key(x, y)] = p;
+    this.visited.add(this.key(x, y));
+
+    // Mark adjacent cells safe if no threats
+    if (!p.breeze && !p.stench) {
+      for (let [nx, ny] of this.neighbors(x, y))
+        this.safe.add(this.key(nx, ny));
+    }
+
+    // Try to locate wumpus from stench
+    if (p.stench && !this.wumpusLocated) {
+      let unvisitedNbrs = this.neighbors(x, y)
+        .filter(([nx, ny]) => !this.visited.has(this.key(nx, ny)));
+      if (unvisitedNbrs.length === 1) {
+        this.wumpusLocated = true;
+        this.suspected.add(this.key(unvisitedNbrs[0][0], unvisitedNbrs[0][1]));
+      } else {
+        this.wumpusSuspected = true;
+        for (let [nx, ny] of unvisitedNbrs)
+          this.suspected.add(this.key(nx, ny));
+      }
+    }
+
+    return p;
+  }
+
+  chooseMove() {
+    let [x, y] = this.w.agent;
+    // Prefer adjacent safe unvisited
+    let adjSafeUnvisited = this.neighbors(x, y)
+      .filter(([nx, ny]) => this.safe.has(this.key(nx, ny)) && !this.visited.has(this.key(nx, ny)));
+    if (adjSafeUnvisited.length > 0) return adjSafeUnvisited[0];
+    // Any safe unvisited
+    let anySafe = Array.from(this.safe)
+      .filter(k => !this.visited.has(k))
+      .map(k => k.split(',').map(Number));
+    if (anySafe.length > 0) return anySafe[0];
+    return null;
+  }
+}
+
+//State
+let world, agent, gameOver = false, autoInterval = null, steps = 0;
+
+//UI HELPERS
+function showAlert(msg, type) {
+  let el = document.getElementById('alert-banner');
+  el.textContent = '[ ' + type.toUpperCase() + ' ] ' + msg;
+  el.className = 'show ' + type;
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.className = ''; }, 5000);
+}
+
+function addLog(msg, cls) {
+  let panel = document.getElementById('log-panel');
+  let d = document.createElement('div');
+  d.className = 'log-entry ' + (cls || 'muted');
+  let ts = String(steps).padStart(3, '0');
+  d.textContent = '[' + ts + '] ' + msg;
+  panel.appendChild(d);
+  panel.scrollTop = panel.scrollHeight;
+}
+
+function clearLog() { document.getElementById('log-panel').innerHTML = ''; }
+
+function updateStats() {
+  document.getElementById('stat-steps').textContent   = steps;
+  document.getElementById('stat-safe').textContent    = agent.safe.size;
+  document.getElementById('stat-visited').textContent = agent.visited.size;
+}
+
+function setStatus(txt, cls) {
+  let el = document.getElementById('stat-status');
+  el.textContent = txt;
+  el.className = 'stat-val ' + (cls || 'amber');
+}
+
+//Draw
+function draw() {
+  let reveal = document.getElementById('revealMode').value === 'reveal';
+  let g = document.getElementById('grid');
+  g.innerHTML = '';
+  g.style.gridTemplateColumns = `repeat(${world.c}, var(--cell-size))`;
+
+  for (let i = 0; i < world.r; i++) {
+    for (let j = 0; j < world.c; j++) {
+      let d = document.createElement('div');
+      d.className = 'cell';
+      let k = i + ',' + j;
+      let isAgent  = world.agent[0] === i && world.agent[1] === j;
+      let visited  = agent.visited.has(k);
+      let isStart  = i === 0 && j === 0;
+      let icon = '';
+
+      if (reveal) {
+        let v = world.grid[i][j];
+        if (v === PIT)    { d.classList.add('pit-cell');    icon = '🕳'; }
+        else if (v === WUMPUS) { d.classList.add('wumpus-cell'); icon = '👾'; }
+        else if (v === GOLD)   { d.classList.add('gold-cell');   icon = '💰'; }
+        else if (isAgent) { d.classList.add('agent-cell'); icon = '🤖'; }
+        else if (agent.safe.has(k)) { d.classList.add('safe-cell'); }
+        else { d.classList.add('unknown'); }
+      } else {
+        if (isAgent)          { d.classList.add('agent-cell'); icon = '🤖'; }
+        else if (visited)     { d.classList.add('visited'); }
+        else if (agent.safe.has(k)) { d.classList.add('safe-cell'); icon = '·'; }
+        else                  { d.classList.add('unknown'); }
+
+        // Reveal gold when game over
+        if (gameOver && world.grid[i][j] === GOLD && !isAgent) {
+          d.classList.add('gold-cell'); icon = '💰';
+        }
+        if (gameOver && world.grid[i][j] === WUMPUS && !isAgent) {
+          d.classList.add('wumpus-cell'); icon = '👾';
+        }
+      }
+
+      if (isStart) d.classList.add('start-cell');
+
+      let coord = document.createElement('span');
+      coord.className = 'coord';
+      coord.textContent = i + ',' + j;
+
+      let iconEl = document.createElement('div');
+      iconEl.className = 'icon';
+      iconEl.textContent = icon;
+
+      d.appendChild(coord);
+      d.appendChild(iconEl);
+
+      // Percept badges
+      let p = agent.percepts[k];
+      if (p) {
+        let pr = document.createElement('div');
+        pr.className = 'percept-row';
+        if (p.breeze)  { let b = document.createElement('span'); b.className = 'badge breeze';  b.textContent = '~'; pr.appendChild(b); }
+        if (p.stench)  { let b = document.createElement('span'); b.className = 'badge stench';  b.textContent = '!'; pr.appendChild(b); }
+        if (p.glitter) { let b = document.createElement('span'); b.className = 'badge glitter'; b.textContent = '*'; pr.appendChild(b); }
+        d.appendChild(pr);
+      }
+
+      g.appendChild(d);
+    }
+  }
+}
+
+//Game
+function startGame() {
+  stopAuto();
+  let r = +document.getElementById('rows').value;
+  let c = +document.getElementById('cols').value;
+  gameOver = false;
+  steps = 0;
+  world = new World(r, c);
+  agent = new Agent(world);
+  clearLog();
+  addLog('New game initialized — ' + r + '×' + c + ' grid', 'info');
+  addLog('Agent placed at [0,0] — beginning exploration');
+  document.getElementById('stepBtn').disabled = false;
+  document.getElementById('autoBtn').disabled = false;
+  document.getElementById('autoBtn').textContent = 'Auto Play';
+  document.getElementById('autoBtn').className = '';
+  document.getElementById('alert-banner').className = '';
+  setStatus('PLAYING', 'blue');
+  updateStats();
+  draw();
+}
+
+function doStep() {
+  if (gameOver) return;
+
+  let [x, y] = world.agent;
+  let p = agent.infer(x, y);
+  steps++;
+
+  // Stench alert
+  if (p.stench) {
+    let msg = 'STENCH at [' + x + ',' + y + '] — Wumpus is close!';
+    if (agent.wumpusLocated) msg += ' Location narrowed.';
+    showAlert(msg, 'warning');
+    addLog('STENCH detected at [' + x + ',' + y + '] — Wumpus nearby', 'warn');
+  }
+  if (p.breeze) {
+    addLog('Breeze at [' + x + ',' + y + '] — pit adjacent', 'warn');
+  }
+
+  // Gold
+  if (world.grid[x][y] === GOLD) {
+    addLog('GOLD FOUND at [' + x + ',' + y + '] — Mission complete!', 'success');
+    setStatus('WON', 'green');
+    showAlert('Gold collected at [' + x + ',' + y + ']! Agent wins in ' + steps + ' steps.', 'success');
+    gameOver = true;
+    stopAuto();
+    document.getElementById('stepBtn').disabled = true;
+    document.getElementById('autoBtn').disabled = true;
+    updateStats(); draw(); return;
+  }
+
+  // Wumpus
+  if (world.grid[x][y] === WUMPUS) {
+    addLog('AGENT KILLED by Wumpus at [' + x + ',' + y + ']!', 'danger');
+    setStatus('DEAD', 'amber');
+    showAlert('Wumpus at [' + x + ',' + y + '] killed the agent. Game over.', 'danger');
+    gameOver = true;
+    stopAuto();
+    document.getElementById('stepBtn').disabled = true;
+    document.getElementById('autoBtn').disabled = true;
+    updateStats(); draw(); return;
+  }
+
+  // Pit
+  if (world.grid[x][y] === PIT) {
+    addLog('AGENT FELL into pit at [' + x + ',' + y + ']!', 'danger');
+    setStatus('DEAD', 'amber');
+    showAlert('Pit at [' + x + ',' + y + ']! Agent fell in. Game over.', 'danger');
+    gameOver = true;
+    stopAuto();
+    document.getElementById('stepBtn').disabled = true;
+    document.getElementById('autoBtn').disabled = true;
+    updateStats(); draw(); return;
+  }
+
+  // Choose next move
+  let move = agent.chooseMove();
+  if (!move) {
+    addLog('No safe moves available — agent is stuck.', 'danger');
+    setStatus('STUCK', 'amber');
+    showAlert('No safe moves left. Agent is stuck — try a new game.', 'danger');
+    gameOver = true;
+    stopAuto();
+    document.getElementById('stepBtn').disabled = true;
+    document.getElementById('autoBtn').disabled = true;
+    updateStats(); draw(); return;
+  }
+
+  world.agent = move;
+  addLog('Moved to [' + move[0] + ',' + move[1] + ']');
+  updateStats();
+  draw();
+}
+
+function step() { doStep(); }
+
+function startAuto() {
+  let ms = +document.getElementById('speedSlider').value;
+  autoInterval = setInterval(() => {
+    if (gameOver) { stopAuto(); return; }
+    doStep();
+  }, ms);
+}
+
+function stopAuto() {
+  if (autoInterval) { clearInterval(autoInterval); autoInterval = null; }
+  let btn = document.getElementById('autoBtn');
+  btn.textContent = 'Auto Play';
+  btn.className = '';
+}
+
+function toggleAuto() {
+  if (autoInterval) {
+    stopAuto();
+  } else {
+    if (gameOver) return;
+    let btn = document.getElementById('autoBtn');
+    btn.textContent = 'Stop Auto';
+    btn.className = 'active-auto';
+    startAuto();
+  }
+}
+
+// Speed slider live update
+document.getElementById('speedSlider').addEventListener('input', function () {
+  document.getElementById('speedLabel').textContent = this.value + 'ms';
+  if (autoInterval) { stopAuto(); startAuto(); document.getElementById('autoBtn').textContent = 'Stop Auto'; document.getElementById('autoBtn').className = 'active-auto'; }
+});
+
+// Reveal mode: redraw immediately
+document.getElementById('revealMode').addEventListener('change', () => { if (world) draw(); });
+
+// Init on load
+startGame();
+</script>
+</body>
+</html>
